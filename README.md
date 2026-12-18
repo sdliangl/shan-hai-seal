@@ -1,6 +1,6 @@
 # Shan Hai Seal 山海印 — Seal 72 mythic beasts or be sealed: chain the Five Elements across 45 nodes to face Zhulong
 
-v1.1 polish: five-element colour-coded cards with readable beast names, bilingual labels, duel-first screenshots with a victory screen.
+v2 visual rebuild: 72 painted beast portraits, ink-wash gilt backgrounds, cinnabar seal wheel — aligned to the original design shots. (v1.1: element colour-coded cards, bilingual labels, duel-first screenshots.)
 
 [![make.fun competition](https://make.fun/badge/best-card-game-20261218-0000.svg)](https://make.fun/competitions/best-card-game-20261218-0000)
 [![rank](https://make.fun/badge/best-card-game-20261218-0000/sdliangl/shan-hai-seal/rank.svg)](https://make.fun/competitions/best-card-game-20261218-0000)
@@ -50,5 +50,5 @@ directory and writes `dossier.json`).
 
 ## License
 
-MIT. All art is CSS and typography; beast lore is from the public-domain
-Shan Hai Jing.
+MIT. Beast portraits and backgrounds are original AI-generated art made for
+this entry; beast lore is from the public-domain Shan Hai Jing.

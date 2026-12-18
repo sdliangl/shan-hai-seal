@@ -1,4 +1,4 @@
-// Shan Hai Seal 山海印 — 72 beasts · 45 nodes · 1 seal. (v1.1 polish build)
+// Shan Hai Seal 山海印 — 72 beasts · 45 nodes · 1 seal. (v2 visual rebuild: 72 beast portraits, ink-and-gold backgrounds)
 // A complete original card game for best-card-game-20261218-0000 (Node 22, standard library only):
 // the game is this directory's game/ folder, plain static files a desktop browser loads offline
 // (game/index.html and its ES modules, no library and no network request), and the program hands
@@ -9,7 +9,7 @@
 // generating cycles （相生） build combo multipliers, overcoming cycles （相克） backfire on you.
 // Earn copper and renown, rise through 5 ranks, and fill a 72-card knowledge codex.
 //
-// Screenshots lead with a live duel (chain multiplier + seal row), then title,
+// Screenshots lead with a live Zhulong-boss duel (chain multiplier + seal wheel + portrait hand), then title,
 // victory settlement and the Five Peaks map; ?shot=duel|title|victory|map in
 // game/index.html stages each scene deterministically without touching saves.
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
