@@ -1,17 +1,28 @@
-// 山海印 SHAN HAI SEAL — 72 beasts · 5 peaks · 1 seal
+// 山海印 SHAN HAI SEAL — 72 beasts · 45 nodes · 1 seal (v1.1 polish)
 // 封妖师登五岳，异兽斗牌，落印定乾坤。离线单文件逻辑与渲染。
+// Play a beast card, then stamp a five-element seal: generating seals chain
+// into damage multipliers, clashing seals backfire on the player.
 import { BEASTS, OPPONENTS, TALISMANS, EVENTS, PEAKS } from './data.js';
 
 const SAVE_KEY = 'shanhai-seal-save-v1';
 const ELEMENTS = ['金', '木', '水', '火', '土'];
+const ELEMENT_EN = { '金': 'Metal', '木': 'Wood', '水': 'Water', '火': 'Fire', '土': 'Earth' };
+const ELEMENT_KEY = { '金': 'metal', '木': 'wood', '水': 'water', '火': 'fire', '土': 'earth' };
+const RARITY_LABEL = {
+  1: '普通 Common', 2: '稀有 Rare', 3: '传说 Legend',
+  common: '普通 Common', rare: '稀有 Rare', epic: '史诗 Epic', legend: '传说 Legend',
+};
+// ?shot=duel|title|victory|map stages a deterministic scene for screenshots
+// and demos; it never writes to the player's save.
+const SHOT = new URLSearchParams(location.search).get('shot');
 const GENERATES = { '木': '火', '火': '土', '土': '金', '金': '水', '水': '木' };
 const CONTROLS = { '木': '土', '土': '水', '水': '火', '火': '金', '金': '木' };
 const RANKS = [
-  { name: '学徒', fame: 0 },
-  { name: '封妖师', fame: 60 },
-  { name: '镇岳使', fame: 160 },
-  { name: '山海行者', fame: 320 },
-  { name: '一代宗师', fame: 560 },
+  { name: '学徒', en: 'Apprentice', fame: 0 },
+  { name: '封妖师', en: 'Beast Sealer', fame: 60 },
+  { name: '镇岳使', en: 'Peak Warden', fame: 160 },
+  { name: '山海行者', en: 'Shanhai Walker', fame: 320 },
+  { name: '一代宗师', en: 'Grand Master', fame: 560 },
 ];
 const CHAIN_MULT = [1, 1, 1.5, 2, 3];
 
@@ -38,10 +49,13 @@ function normBeast(b, i) {
   return {
     id: b.id ?? i,
     name: b.name || b.title || ('异兽' + (i + 1)),
+    pinyin: b.pinyin || '',
     element: el,
     power: num(b.power ?? b.atk ?? b.strength, 8 + (i % 9)),
-    rarity: b.rarity || b.tier || '',
+    rarity: RARITY_LABEL[b.rarity ?? b.tier] || String(b.rarity || b.tier || ''),
+    stars: '★'.repeat(Math.max(1, Math.min(3, num(b.rarity, 1)))),
     desc: b.desc || b.description || b.lore || '',
+    skill: b.skill || '',
     quote: b.quote || b.original || b.text || '',
     source: b.source || b.origin || '《山海经》',
     emoji: b.emoji || b.icon || '印',
@@ -53,8 +67,8 @@ function normOpponent(o, i) {
     name: o.name || o.title || ('守岳者' + (i + 1)),
     title: o.title && o.title !== o.name ? o.title : (o.role || ''),
     hp: num(o.hp ?? o.health, 70 + i * 18),
-    power: num(o.power ?? o.atk, 9 + i * 2),
-    desc: o.desc || o.description || o.intro || '',
+    power: num(o.power ?? o.atk ?? o.deckPower, 9 + i * 2),
+    desc: o.desc || o.description || o.intro || o.quote || '',
     reward: num(o.reward ?? o.coins, 40 + i * 15),
     fame: num(o.fame, 20 + i * 8),
     emoji: o.emoji || o.icon || '妖',
@@ -84,6 +98,7 @@ function normPeak(p, i) {
     id: p.id ?? i,
     name: p.name || p.title || ('第' + (i + 1) + '岳'),
     desc: p.desc || p.description || '',
+    opponentIdx: Number.isFinite(Number(p.opponentIdx)) ? Number(p.opponentIdx) : null,
     nodes,
   };
 }
@@ -103,7 +118,9 @@ peaks.forEach((peak, pi) => {
     const raw = peak.nodes ? peak.nodes[ni] : null;
     const oppIdx = raw && Number.isFinite(Number(raw.opponent ?? raw.opponentId))
       ? Number(raw.opponent ?? raw.opponentId) % Math.max(opponents.length, 1)
-      : Math.min(idx, Math.max(opponents.length - 1, 0));
+      : peak.opponentIdx !== null
+        ? peak.opponentIdx % Math.max(opponents.length, 1)
+        : Math.min(idx, Math.max(opponents.length - 1, 0));
     NODES.push({
       idx,
       peak: peak.name,
@@ -111,7 +128,7 @@ peaks.forEach((peak, pi) => {
       name: (raw && (raw.name || raw.title)) || (peak.name + ' · ' + ['山门', '云阶', '绝顶'][ni % 3]),
       desc: (raw && (raw.desc || raw.description)) || peak.desc,
       opponent: opponents[oppIdx] || normOpponent({}, idx),
-      boss: idx === 14 || /烛龙/.test((opponents[oppIdx] || {}).name || ''),
+      boss: /烛龙/.test((opponents[oppIdx] || {}).name || ''),
     });
   }
 });
@@ -138,6 +155,7 @@ function loadSave() {
 }
 let save = loadSave();
 function persist() {
+  if (SHOT) return; // staged screenshot scenes must not touch the real save
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* 离线容错 */ }
 }
 function rankOf(fame) {
@@ -160,14 +178,14 @@ function hudHTML() {
   const rank = rankOf(save.fame);
   const next = nextRank(save.fame);
   return `<div class="hud">
-    <span class="hud-rank">印 ${esc(rank.name)}</span>
-    <span>铜钱 ${save.coins}</span>
-    <span>声望 ${save.fame}${next ? ' / ' + next.fame + ' 晋' + esc(next.name) : ' · 已臻极境'}</span>
-    <span>胜 ${save.wins} · 负 ${save.losses}</span>
-    <span>图鉴 ${save.seen.length}/${beasts.length}</span>
-    <button class="btn" data-action="goto-codex">图鉴</button>
-    <button class="btn" data-action="goto-map">五岳</button>
-    <button class="btn" data-action="help">玩法</button>
+    <span class="hud-rank">印 ${esc(rank.name)} <small>${esc(rank.en)}</small></span>
+    <span>铜钱 Coins <b>${save.coins}</b></span>
+    <span>声望 Fame <b>${save.fame}</b>${next ? ' / ' + next.fame : ' · 极境 Max'}</span>
+    <span>胜 Wins ${save.wins} · 负 Losses ${save.losses}</span>
+    <span>图鉴 Codex ${save.seen.length}/${beasts.length}</span>
+    <button class="btn" data-action="goto-codex">图鉴 Codex</button>
+    <button class="btn" data-action="goto-map">五岳 Map</button>
+    <button class="btn" data-action="help">玩法 Help</button>
   </div>`;
 }
 
@@ -176,12 +194,18 @@ function cardHTML(beast, opts = {}) {
     + (opts.disabled ? ' disabled' : '');
   const attrs = opts.action
     ? ` data-action="${opts.action}" data-index="${opts.index}" role="button" tabindex="0"` : '';
-  return `<div class="${cls}"${attrs} aria-label="${esc(beast.name)}">
-    <div class="card-top"><span class="card-element el-${esc(beast.element)}">${esc(beast.element)}</span>
-    <span class="card-power">${beast.power}</span></div>
-    <div class="card-art">${esc(beast.emoji)}</div>
+  const elEn = ELEMENT_EN[beast.element] || '';
+  // The beast's own name is the card art now; the seal glyph shrinks to a
+  // corner stamp, and the element reads in both languages on the chip.
+  return `<div class="${cls}" data-element="${ELEMENT_KEY[beast.element] || ''}"${attrs} aria-label="${esc(beast.name)} ${esc(elEn)}">
+    <div class="card-top"><span class="card-element">${esc(beast.element)} ${esc(elEn)}</span>
+    <span class="card-power" title="力量 Power">${beast.power}</span></div>
     <div class="card-name">${esc(beast.name)}</div>
-    ${beast.rarity ? `<div class="card-rarity">${esc(beast.rarity)}</div>` : ''}
+    ${beast.pinyin ? `<div class="card-pinyin">${esc(beast.pinyin)}</div>` : ''}
+    ${beast.rarity ? `<div class="card-rarity"><span class="card-stars">${esc(beast.stars || '')}</span> ${esc(beast.rarity)}</div>` : ''}
+    ${beast.skill ? `<div class="card-skill">${esc(beast.skill)}</div>` : ''}
+    <div class="card-foot"><span>力量 Power</span><b>${beast.power}</b></div>
+    <div class="card-seal-corner" aria-hidden="true">印</div>
     ${opts.keyHint ? `<div class="card-key">${opts.keyHint}</div>` : ''}
   </div>`;
 }
@@ -200,19 +224,21 @@ function renderTitle() {
     <div class="title-seal">印</div>
     <h1>山海印</h1>
     <p class="title-en">SHAN HAI SEAL</p>
-    <p class="title-hook">${beasts.length} beasts · 5 peaks · 1 seal</p>
+    <p class="title-hook">${beasts.length} beasts · ${NODES.length} nodes · 1 seal</p>
     <p class="title-story">封妖师登五岳，以山海经 ${beasts.length} 只异兽斗牌。
     出牌之后落一枚五行印——相生连环，倍率递增；相克反噬，自伤其身。
     赢铜钱，攒声望，从学徒一路晋至一代宗师，终战烛龙。</p>
-    <div class="title-stats">当前：${esc(rank.name)} · 铜钱 ${save.coins} · 声望 ${save.fame}
-      · 已通 ${save.cleared.length}/${NODES.length} 节点 · 图鉴 ${save.seen.length}/${beasts.length}</div>
+    <p class="title-story-en">Play a beast, then stamp a seal — chain seals multiply
+    damage, clash seals backfire. Climb the Five Peaks and face Zhulong.</p>
+    <div class="title-stats">${esc(rank.name)} ${esc(rank.en)} · 铜钱 Coins ${save.coins} · 声望 Fame ${save.fame}
+      · 节点 Nodes ${save.cleared.length}/${NODES.length} · 图鉴 Codex ${save.seen.length}/${beasts.length}</div>
     <div class="title-actions">
-      <button class="btn btn-primary" data-action="goto-map">登五岳</button>
-      <button class="btn" data-action="goto-codex">异兽图鉴</button>
-      <button class="btn" data-action="help">玩法说明</button>
-      <button class="btn" data-action="reset">重开存档</button>
+      <button class="btn btn-primary" data-action="goto-map">登五岳 Play</button>
+      <button class="btn" data-action="goto-codex">异兽图鉴 Codex</button>
+      <button class="btn" data-action="help">玩法说明 How to Play</button>
+      <button class="btn" data-action="reset">重开存档 Reset</button>
     </div>
-    <p class="title-keys">键盘：数字键选牌 / 落印，Esc 返回。鼠标点选亦可。</p>
+    <p class="title-keys">键盘 Keys：数字键选牌 / 落印 Pick &amp; Seal，Esc 返回 Back。鼠标点选亦可。</p>
     ${modalHTML()}
   </div>`;
   bind();
@@ -233,19 +259,20 @@ function renderMap() {
     lastPeak = node.peak;
     return `${head}<div class="node${cleared ? ' cleared' : ''}${unlocked ? '' : ' locked'}${node.boss ? ' boss' : ''}"
       ${unlocked ? `data-action="start-battle" data-index="${node.idx}" role="button" tabindex="0"` : ''}>
-      <div class="node-title">${node.boss ? '烛龙决战 · ' : ''}${esc(node.name)}</div>
-      <div class="node-opp">${esc(node.opponent.emoji)} ${esc(node.opponent.name)}${node.opponent.title ? ' · ' + esc(node.opponent.title) : ''}</div>
-      <div class="node-meta">气血 ${node.opponent.hp} · 牌力约 ${node.opponent.power}
-        · 胜得铜钱 ${node.opponent.reward} 声望 ${node.opponent.fame}</div>
-      <div class="node-state">${cleared ? '已镇封（可重战）' : unlocked ? '点击斗牌' : '未解锁'}</div>
+      <div class="node-title">${node.boss ? '烛龙决战 Final Boss · ' : ''}${esc(node.name)}</div>
+      <div class="node-opp">${esc(node.opponent.name)}${node.opponent.title ? ' · ' + esc(node.opponent.title) : ''}</div>
+      <div class="node-meta">气血 HP ${node.opponent.hp} · 牌力 Power ${node.opponent.power}
+        · 胜得 Reward 铜钱 Coins ${node.opponent.reward} · 声望 Fame ${node.opponent.fame}</div>
+      <div class="node-state">${cleared ? '已镇封 Cleared（可重战）' : unlocked ? '点击斗牌 Duel →' : '未解锁 Locked'}</div>
     </div>`;
   }).join('');
   app().innerHTML = `<div class="screen">
     ${hudHTML()}
-    <h1 class="screen-title">五岳行图</h1>
-    <p class="screen-sub">逐节点镇封守岳者，绝顶之上，烛龙候印。节点间或有护符与奇遇。</p>
+    <h1 class="screen-title">五岳行图 <small>Five Peaks Map</small></h1>
+    <p class="screen-sub">${NODES.length} 节点 Nodes · 逐节点镇封守岳者，绝顶之上，烛龙候印。
+    Seal each peak keeper node by node — Zhulong waits at the summit.</p>
     <div class="map">${nodesHTML}</div>
-    <button class="btn" data-action="goto-title">回标题</button>
+    <button class="btn" data-action="goto-title">回标题 Title</button>
     ${modalHTML()}
   </div>`;
   bind();
@@ -307,32 +334,48 @@ function renderBattle() {
     keyHint: String(i + 1),
   })).join('');
   const sealHTML = b.phase === 'seal' ? `<div class="seal-row">
-      <span class="seal-label">落印：</span>
-      ${ELEMENTS.map((el, i) => `<button class="seal-btn el-${el}" data-action="seal" data-el="${el}">${el}<small>${i + 1}</small></button>`).join('')}
-      <span class="seal-hint">与上印相生则连环（当前连环 ${b.chain}，下一印倍率 x${mult}）；印克牌则反噬自伤。</span>
-    </div>` : '';
+      <span class="seal-label">落印 Seal</span>
+      ${ELEMENTS.map((el, i) => `<button class="seal-btn" data-element="${ELEMENT_KEY[el]}" data-action="seal" data-el="${el}">${el}<small>${ELEMENT_EN[el]} ${i + 1}</small></button>`).join('')}
+      <span class="seal-hint">相生连环 Chain ${b.chain} 重 · 下一印倍率 Next x${mult}
+        ${b.lastSeal ? `（上印 Last ${b.lastSeal} ${ELEMENT_EN[b.lastSeal]}）` : ''}
+        · 印克牌则相克反噬 Backlash 自伤</span>
+    </div>` : `<div class="seal-row seal-row-idle">
+      <span class="seal-label">出牌 Play</span>
+      <span class="seal-hint">先选异兽牌出战，再落印 Seal 定倍率。
+      相生连环 Chain ${b.chain} 重 · 下一印倍率 Next x${mult}</span>
+    </div>`;
   const phaseText = b.phase === 'pick'
-    ? '选一张异兽牌出战（数字键 1-5）'
-    : '牌已出，落一枚五行印定乾坤（数字键 1-5 对应金木水火土）';
+    ? '出牌 Play — 选一张异兽牌出战（数字键 1-5）'
+    : `落印 Seal — 已出「${esc(b.hand[b.selected]?.name || '')}」，落一枚五行印定乾坤（1-5 金木水火土）`;
   app().innerHTML = `<div class="screen battle-screen">
     ${hudHTML()}
-    <h1 class="screen-title">${esc(b.node.name)} · 第 ${b.turn} 回合</h1>
+    <div class="battle-head">
+      <h1 class="screen-title">${esc(b.node.name)} · 第 ${b.turn} 回合 <small>Turn ${b.turn}</small></h1>
+      <div class="rule-bar">Chain seals multiply damage — clash seals backfire
+        <span>相生连环倍率递增 · 相克反噬自伤</span></div>
+    </div>
     <div class="enemy-zone">
       <div class="enemy-info">
-        <div class="enemy-name">${esc(b.opp.emoji)} ${esc(b.opp.name)}${b.opp.title ? ' · ' + esc(b.opp.title) : ''}</div>
-        ${hpBarHTML('对手气血', b.enemyHp, b.enemyMax)}
+        <div class="enemy-name">${esc(b.opp.name)}${b.opp.title ? ' · ' + esc(b.opp.title) : ''}
+          <small>对手 Enemy</small></div>
+        ${hpBarHTML('对手气血 Enemy HP', b.enemyHp, b.enemyMax)}
         <div class="enemy-desc">${esc(b.opp.desc)}</div>
+        <div class="chain-meter">相生连环 Chain <b>x${mult}</b>
+          <span class="pips">${[1, 2, 3].map((n) => `<span class="pip${b.chain >= n ? ' on' : ''}"></span>`).join('')}</span>
+          <span>连环 ${b.chain} 重</span></div>
       </div>
       ${cardHTML(b.enemyCard, { enemy: true })}
     </div>
     <div class="player-zone">
-      ${hpBarHTML('你的气血', b.playerHp, b.playerMax)}
+      ${hpBarHTML('你的气血 Your HP', b.playerHp, b.playerMax)}
       <div class="phase-text">${phaseText}</div>
       <div class="hand">${handHTML}</div>
       ${sealHTML}
     </div>
-    <div class="log">${b.log.slice(-6).map((line) => `<div>${esc(line)}</div>`).join('')}</div>
-    <button class="btn" data-action="flee">撤退回五岳</button>
+    <div class="battle-foot">
+      <div class="log">${b.log.slice(-2).map((line) => `<div>${esc(line)}</div>`).join('')}</div>
+      <button class="btn" data-action="flee">撤退 Retreat · Map</button>
+    </div>
     ${modalHTML()}
   </div>`;
   bind();
@@ -353,14 +396,14 @@ function resolveTurn(sealEl) {
   if (CONTROLS[enemy.element] === card.element) { eff *= 0.75; note += ` ${enemy.element}克${card.element}，攻势受制。`; }
   const dmg = Math.max(1, Math.round(eff - enemy.power * 0.55));
   b.enemyHp -= dmg;
-  let log = `${card.name}（${card.element}·${card.power}）落${sealEl}印`
-    + (b.chain > 0 ? `，相生连环 ${b.chain} 重，倍率 x${mult}` : '')
-    + `，对 ${enemy.name} 造成 ${dmg} 伤害。${note}`;
+  let log = `${card.name}（${card.element} ${ELEMENT_EN[card.element]}·${card.power}）落${sealEl}印 Seal`
+    + (b.chain > 0 ? `，相生连环 Chain ${b.chain} 重，倍率 x${mult}` : '')
+    + `，对 ${enemy.name} 造成 ${dmg} 伤害 DMG。${note}`;
   // 反噬：印克牌
   if (CONTROLS[sealEl] === card.element) {
     const backlash = 6 + b.chain * 2;
     b.playerHp -= backlash;
-    log += ` ${sealEl}印克${card.element}兽，反噬自伤 ${backlash}！`;
+    log += ` ${sealEl}印克${card.element}兽，相克反噬 Backlash 自伤 ${backlash}！`;
     b.chain = 0;
   }
   b.log.push(log);
@@ -429,19 +472,20 @@ function renderResult() {
     ${hudHTML()}
     <div class="result-seal">${r.won ? '镇' : '退'}</div>
     <h1>${r.won ? '镇封成功' : '败退五岳'}</h1>
-    <p>${esc(r.node.name)} · ${esc(r.opp.name)} · ${r.turns} 回合</p>
+    <p class="result-en">${r.won ? 'VICTORY' : 'DEFEAT'}</p>
+    <p>${esc(r.node.name)} · ${esc(r.opp.name)} · ${r.turns} 回合 Turns</p>
     <div class="result-lines">
-      <div>铜钱 ${r.coins >= 0 ? '+' : ''}${r.coins}（现有 ${save.coins}）</div>
-      <div>声望 +${r.fame}（现有 ${save.fame}）</div>
-      <div>当前称号：${esc(rank.name)}</div>
-      ${r.promoted ? `<div class="promoted">晋升！你已成为 ${esc(r.promoted)}</div>` : ''}
-      ${r.won && !nextNode ? '<div class="promoted">五岳尽镇，烛龙俯首。山海印成。</div>' : ''}
+      <div>铜钱 Coins <b>${r.coins >= 0 ? '+' : ''}${r.coins}</b>（现有 Total ${save.coins}）</div>
+      <div>声望 Fame <b>+${r.fame}</b>（现有 Total ${save.fame}）</div>
+      <div>当前称号 Rank：${esc(rank.name)} ${esc(rank.en)}</div>
+      ${r.promoted ? `<div class="promoted">晋升 Promotion！你已成为 ${esc(r.promoted)}</div>` : ''}
+      ${r.won && !nextNode ? '<div class="promoted">五岳尽镇，烛龙俯首。山海印成。All peaks sealed.</div>' : ''}
     </div>
     <div class="title-actions">
-      ${nextNode ? `<button class="btn btn-primary" data-action="start-battle" data-index="${nextNode.idx}">下一节点：${esc(nextNode.name)}</button>` : ''}
-      ${!r.won ? `<button class="btn btn-primary" data-action="start-battle" data-index="${r.node.idx}">再战此节点</button>` : ''}
-      <button class="btn" data-action="goto-map">回五岳行图</button>
-      <button class="btn" data-action="goto-codex">看图鉴</button>
+      ${nextNode ? `<button class="btn btn-primary" data-action="start-battle" data-index="${nextNode.idx}">下一节点 Next：${esc(nextNode.name)}</button>` : ''}
+      ${!r.won ? `<button class="btn btn-primary" data-action="start-battle" data-index="${r.node.idx}">再战 Retry 此节点</button>` : ''}
+      <button class="btn" data-action="goto-map">回五岳行图 Map</button>
+      <button class="btn" data-action="goto-codex">看图鉴 Codex</button>
     </div>
     ${modalHTML()}
   </div>`;
@@ -518,20 +562,20 @@ function renderCodex() {
   const grid = list.map((b) => {
     const seen = save.seen.includes(b.id);
     return `<div class="codex-item${seen ? '' : ' unseen'}" data-action="codex-detail" data-id="${esc(b.id)}" role="button" tabindex="0">
-      ${cardHTML(seen ? b : { ...b, name: '未遇异兽', emoji: '？', rarity: '' })}
-      <div class="codex-state">${seen ? '已收录' : '未遇'}</div>
+      ${cardHTML(seen ? b : { ...b, name: '未遇异兽', pinyin: 'Unknown', skill: '', rarity: '' })}
+      <div class="codex-state">${seen ? '已收录 Collected' : '未遇 Not met'}</div>
     </div>`;
   }).join('');
   app().innerHTML = `<div class="screen codex-screen">
     ${hudHTML()}
-    <h1 class="screen-title">山海异兽图鉴 ${save.seen.length}/${beasts.length}</h1>
-    <p class="screen-sub">斗牌中遇见的异兽自动收录。点开看知识卡与原文。</p>
+    <h1 class="screen-title">山海异兽图鉴 <small>Beast Codex</small> ${save.seen.length}/${beasts.length}</h1>
+    <p class="screen-sub">斗牌中遇见的异兽自动收录。点开看知识卡与原文。Beasts you meet are collected here.</p>
     <div class="codex-filters">${filters.map((f) =>
-      `<button class="btn${f === codexFilter ? ' btn-primary' : ''}" data-action="codex-filter" data-filter="${f}">${f}</button>`).join('')}
+      `<button class="btn${f === codexFilter ? ' btn-primary' : ''}" data-action="codex-filter" data-filter="${f}">${f === '全部' ? '全部 All' : f + ' ' + ELEMENT_EN[f]}</button>`).join('')}
     </div>
     <div class="codex">${grid}</div>
-    <button class="btn" data-action="goto-map">回五岳行图</button>
-    <button class="btn" data-action="goto-title">回标题</button>
+    <button class="btn" data-action="goto-map">回五岳行图 Map</button>
+    <button class="btn" data-action="goto-title">回标题 Title</button>
     ${modalHTML()}
   </div>`;
   bind();
@@ -542,14 +586,14 @@ function modalHTML() {
   if (!modal) return '';
   if (modal.type === 'help') {
     return `<div class="modal"><div class="modal-box">
-      <h2>玩法说明</h2>
-      <p>登五岳逐节点斗牌：每回合从 5 张手牌选 1 张出战，再落一枚五行印（金木水火土）。</p>
-      <p>相生连环：本印被上印所生（木生火、火生土、土生金、金生水、水生木），连环递增，倍率 x1.5 / x2 / x3。</p>
-      <p>印生兽牌力 +4；兽克敌兽增伤；印克兽则反噬自伤并断连环。</p>
-      <p>胜得铜钱与声望，声望晋升：学徒→封妖师→镇岳使→山海行者→一代宗师。
-      节点间随机得护符（每枚斗牌牌力 +1）或遇奇遇。遇见的异兽收进图鉴，边打边学山海经。</p>
-      <p>键盘：数字键 1-5 选牌 / 落印，Esc 关弹窗或返回。</p>
-      <button class="btn btn-primary" data-action="close-modal">知道了</button>
+      <h2>玩法说明 How to Play</h2>
+      <p>登五岳逐节点斗牌：每回合从 5 张手牌选 1 张出牌 Play，再落一枚五行印 Seal（金木水火土 Metal / Wood / Water / Fire / Earth）。</p>
+      <p>相生连环 Chain：本印被上印所生（木生火、火生土、土生金、金生水、水生木），连环递增，倍率 x1.5 / x2 / x3。</p>
+      <p>印生兽牌力 +4；兽克敌兽增伤；印克兽则相克反噬 Backlash 自伤并断连环。</p>
+      <p>胜得铜钱 Coins 与声望 Fame，声望晋升：学徒→封妖师→镇岳使→山海行者→一代宗师。
+      节点间随机得护符（每枚斗牌牌力 +1）或遇奇遇。遇见的异兽收进图鉴 Codex，边打边学山海经。</p>
+      <p>键盘 Keys：数字键 1-5 选牌 / 落印，Esc 关弹窗或返回。</p>
+      <button class="btn btn-primary" data-action="close-modal">知道了 Got it</button>
     </div></div>`;
   }
   if (modal.type === 'talisman') {
@@ -677,7 +721,57 @@ function bind() {
   });
 }
 
+// ---- 截图 / 演示布景（?shot=...，不写存档） ----
+function stageShot(kind) {
+  const byName = (name) => beasts.find((b) => b.name === name) || beasts[0];
+  save = {
+    ...defaultSave(), coins: 268, fame: 172, wins: 9, losses: 2,
+    cleared: [0, 1, 2, 3, 4, 5, 6, 7],
+    seen: beasts.slice(0, 38).map((b) => b.id),
+    talismans: [0, 1],
+  };
+  if (kind === 'map') {
+    save = { ...save, cleared: [0, 1, 2, 3, 4], wins: 5 };
+    return renderMap();
+  }
+  if (kind === 'victory') {
+    lastResult = {
+      won: true, node: NODES[26], opp: NODES[26].opponent,
+      coins: NODES[26].opponent.reward, fame: NODES[26].opponent.fame,
+      promoted: '镇岳使 Peak Warden', turns: 6,
+    };
+    return renderResult();
+  }
+  if (kind === 'duel') {
+    // A real mid-duel frame: five elements in hand, a Fire beast played,
+    // Wood seal last so the next Fire seal chains at x2, seal row open.
+    save = {
+      ...save, coins: 512, fame: 486, wins: 31, losses: 4,
+      cleared: NODES.slice(0, 44).map((n) => n.idx),
+      seen: beasts.slice(0, 64).map((b) => b.id),
+    };
+    const node = NODES[44];
+    battle = {
+      node, opp: node.opponent, deck: shuffle(beasts),
+      hand: [byName('白虎'), byName('青龙'), byName('玄武'), byName('朱雀'), byName('麒麟')],
+      playerHp: 86, playerMax: 120,
+      enemyHp: 19, enemyMax: node.opponent.hp,
+      enemyCard: byName('毕方'),
+      selected: 3, phase: 'seal', lastSeal: '木', chain: 2, turn: 4,
+      powerBuff: 2,
+      log: [
+        '青龙（木 Wood·11）落木印 Seal，相生连环 Chain 2 重，倍率 x2，对 毕方 造成 17 伤害 DMG。',
+        '毕方 反扑，造成 5 伤害。',
+        '朱雀 已出战——再落火印，相生连环 Chain 升至 x3。',
+      ],
+    };
+    return renderBattle();
+  }
+  return renderTitle();
+}
+
 export function init() {
-  renderTitle();
+  if (SHOT) stageShot(SHOT);
+  else renderTitle();
 }
 init();

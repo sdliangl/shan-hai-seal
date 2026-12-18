@@ -450,6 +450,109 @@
   .modal-box .btn{margin:8px 6px 0}
   .btn-primary{border-color:var(--gold2);color:var(--gold2)}
 </style>
+<style>
+  /* ---------- v1.1 polish: element-coloured cards, bilingual labels,
+     duel table fills the frame with nothing dimmed or overlapped ---------- */
+  body::after{background:radial-gradient(130% 100% at 50% 45%, transparent 72%, rgba(0,0,0,.30) 100%)}
+  .btn{letter-spacing:2px}
+  .hud{font-size:13px;gap:11px;flex-wrap:nowrap;white-space:nowrap;padding:7px 12px;
+    letter-spacing:.5px;max-width:100%;align-self:stretch}
+  .hud .btn{padding:4px 10px;font-size:12.5px;letter-spacing:1px}
+  .hud b{color:var(--gold2);font-size:16px}
+  .hud-rank small{color:var(--muted);letter-spacing:1px}
+  .screen-title small{font-size:16px;letter-spacing:3px;color:var(--gold2)}
+  .title-story-en{letter-spacing:2px;color:var(--gold2);font-size:15px;max-width:820px;line-height:1.7}
+
+  /* five elements, five unmistakable card faces */
+  .card{border-width:3px;gap:3px;padding:9px 11px}
+  .card[data-element="metal"]{--edge:#e8e8f2;background:
+    radial-gradient(150px 110px at 50% 22%, rgba(232,232,242,.30), transparent 70%),
+    linear-gradient(165deg,#4a4d5c 0%,#2b2e3a 55%,#171922 100%)}
+  .card[data-element="wood"]{--edge:#6fd08c;background:
+    radial-gradient(150px 110px at 50% 22%, rgba(111,208,140,.30), transparent 70%),
+    linear-gradient(165deg,#1e4630 0%,#12301f 55%,#0a1f13 100%)}
+  .card[data-element="water"]{--edge:#6aa8e8;background:
+    radial-gradient(150px 110px at 50% 22%, rgba(106,168,232,.32), transparent 70%),
+    linear-gradient(165deg,#1c3a5e 0%,#122740 55%,#0a1828 100%)}
+  .card[data-element="fire"]{--edge:#ff7a52;background:
+    radial-gradient(150px 110px at 50% 22%, rgba(255,122,82,.34), transparent 70%),
+    linear-gradient(165deg,#5e2114 0%,#3d1409 55%,#240b05 100%)}
+  .card[data-element="earth"]{--edge:#f0bc4c;background:
+    radial-gradient(150px 110px at 50% 22%, rgba(240,188,76,.32), transparent 70%),
+    linear-gradient(165deg,#57400f 0%,#3a2a0a 55%,#211806 100%)}
+  .card::before{border-color:color-mix(in srgb, var(--edge) 45%, transparent)}
+  .card-element{border-color:var(--edge);color:#fff;background:rgba(0,0,0,.45);
+    font-size:13px;letter-spacing:1px;padding:2px 10px;white-space:nowrap}
+  .card-power{color:#fff;text-shadow:0 2px 6px #000}
+  .card-name{font-size:32px;letter-spacing:6px;text-indent:6px;margin-top:3px;white-space:nowrap;
+    text-shadow:0 0 18px color-mix(in srgb, var(--edge) 65%, transparent),0 3px 6px #000}
+  .card-pinyin{text-align:center;letter-spacing:4px;text-transform:uppercase;
+    font-size:11.5px;color:var(--paper2);opacity:.9}
+  .card-rarity{font-size:11.5px;letter-spacing:1px;white-space:nowrap}
+  .card-stars{color:var(--gold2)}
+  .card-skill{font-family:var(--cn);font-size:11.5px;line-height:1.45;color:var(--paper2);
+    text-align:center;padding:0 2px;flex:1 1 auto;min-height:30px;overflow:hidden}
+  .card-foot{display:flex;align-items:baseline;justify-content:space-between;margin-top:auto;
+    border-top:1px solid color-mix(in srgb, var(--edge) 50%, transparent);padding:3px 0 0 14px;
+    font-family:var(--cn);font-size:11px;letter-spacing:1px;color:var(--paper2);white-space:nowrap}
+  .card-foot b{font-size:24px;color:#fff;line-height:1;text-shadow:0 2px 6px #000}
+  .card-seal-corner{position:absolute;right:6px;top:42px;width:24px;height:24px;font-size:13px;
+    border-radius:4px;display:grid;place-items:center;transform:rotate(-8deg);
+    background:linear-gradient(145deg,rgba(208,74,50,.95),rgba(142,42,30,.95));
+    color:#f7e8d8;font-family:var(--cn);pointer-events:none;
+    box-shadow:inset 0 0 0 1.5px rgba(247,232,216,.5),0 2px 7px rgba(0,0,0,.55)}
+  .card-key{left:9px;right:auto;bottom:7px;color:var(--paper2);opacity:.8;font-size:11px}
+
+  /* duel table: full frame, hand clear of hints, nothing dimmed */
+  .battle-screen{overflow:hidden;padding:14px 24px 12px;gap:8px}
+  .battle-head{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+  .battle-head .screen-title{margin:2px 0;font-size:25px}
+  .rule-bar{margin-left:auto;padding:7px 16px;border-radius:8px;letter-spacing:1px;
+    border:1px solid rgba(227,188,114,.55);background:rgba(20,13,7,.82);
+    color:var(--gold2);font-size:15px}
+  .rule-bar span{display:block;font-family:var(--cn);font-size:12.5px;color:var(--muted);letter-spacing:2px}
+  .enemy-zone{gap:26px;padding:2px 6px}
+  .enemy-zone .card{width:132px;height:184px}
+  .enemy-zone .card-name{font-size:27px}
+  .enemy-zone .card-skill{font-size:11px;min-height:26px}
+  .enemy-name small{color:var(--gold2);letter-spacing:2px;font-size:13px}
+  .chain-meter{margin-top:8px;font-size:16px}
+  .chain-meter b{font-size:24px;color:#fff}
+  .player-zone{margin-top:2px}
+  .phase-text{font-size:16px;margin-top:6px}
+  .battle-screen .hand{min-height:0;padding:15px 6px 4px;gap:15px}
+  .battle-screen .hand .card{width:150px;height:202px;margin-left:0}
+  .battle-screen .card.disabled{opacity:1;filter:none;cursor:default}
+  .battle-screen .card.selected{transform:translateY(-14px) scale(1.04)}
+  .seal-row{padding:8px 0 2px;flex-wrap:wrap}
+  .seal-btn{width:64px;height:58px}
+  .seal-btn small{letter-spacing:0;font-size:10.5px}
+  .seal-btn[data-element="metal"]{background:linear-gradient(150deg,#5a5e70,#2b2e3a)}
+  .seal-btn[data-element="wood"]{background:linear-gradient(150deg,#27603f,#12301f)}
+  .seal-btn[data-element="water"]{background:linear-gradient(150deg,#27507e,#122740)}
+  .seal-btn[data-element="fire"]{background:linear-gradient(150deg,#8e2f18,#4a1608)}
+  .seal-btn[data-element="earth"]{background:linear-gradient(150deg,#7a5a16,#3a2a0a)}
+  .seal-hint{max-width:520px;font-size:14.5px;line-height:1.6}
+  .battle-foot{display:flex;align-items:flex-end;gap:18px;margin-top:4px}
+  .battle-foot .log{flex:1;max-height:52px;margin-top:0;font-size:13px;line-height:1.55}
+  .battle-foot .btn{flex:0 0 auto}
+
+  /* map + result */
+  .map{gap:10px;padding:12px;flex:1 1 0;min-height:0;margin-bottom:10px}
+  .codex{flex:1 1 0;min-height:0}
+  .node{padding:10px 13px}
+  .node.cleared{background:linear-gradient(165deg,#5e2a1c,#33160d);border-color:#c96a4a}
+  .node-meta{color:var(--paper2);font-size:12.5px;line-height:1.55}
+  .peak-name{font-size:20px}
+  .result-screen{gap:10px}
+  .result-screen h1{font-family:var(--cn);font-size:52px;letter-spacing:14px;text-indent:14px;color:var(--paper)}
+  .result-en{font-size:30px;letter-spacing:16px;text-indent:16px;color:var(--gold2)}
+  .result-lines{font-size:19px;line-height:2.1}
+  .result-lines b{color:var(--gold2);font-size:24px}
+  .promoted{color:var(--gold2);font-size:22px;letter-spacing:3px}
+  .codex-item .card{height:210px}
+  .codex-item .card-name{font-size:30px}
+</style>
 </head>
 <body>
 <div id="app"></div>
